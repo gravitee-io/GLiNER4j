@@ -41,7 +41,7 @@ produces those artifacts from the split per-variant exports of ``export_onnx.py`
   RECOMPOSED IN MEMORY from ``span_rep.onnx`` + ``scoring_head.onnx``, into ``ner_full.onnx``.
   It never reads a ``span_scoring.onnx`` off disk, so a stale intermediate cannot poison it. The
   adapter replicates the Java-side per-word first-subword gather (``word_positions`` int64 input,
-  -1 = padded word → zero row) and the schema-marker gathers (``p_position`` may be -1 → zero
+  -1 = padded word → zero row) and the per-row schema-marker gathers (``p_position`` may be -1 → zero
   vector, matching ``Gliner2NerStrategy``). One session run per bucket; only int64 tensors cross.
 * ``classifier-full`` — composes ``encoder.onnx`` + a label-gather adapter + ``classifier_head``
   into ``classifier_full.onnx`` (also head-based, no intermediate).
@@ -174,9 +174,10 @@ def _build_adapter(hidden_elem: int) -> onnx.ModelProto:
 
     * token_embeddings[b, w] = last_hidden_state[b, word_positions[b, w]]; rows with
       position -1 (padded words) are zeroed — mirrors extractTextEmbeddingsFlat.
-    * schema_emb_p / schema_emb_fields gathered from batch row 0 (the schema prefix is
-      identical across rows); p_position may be -1 → zero vector — mirrors
-      extractSchemaEmbeddings.
+    * schema_emb_p [b, H] / schema_emb_fields [b, num_fields, H] gathered per batch row: the
+      schema prefix tokens are identical across rows, but their states are contextual
+      (bidirectional encoder), so every row is scored against its own markers — same as
+      NerFullWrapper in export_onnx.py. p_position may be -1 → zero rows.
     """
     inputs = [
         h.make_tensor_value_info("last_hidden_state", hidden_elem, ["b", "seq", HIDDEN]),
@@ -186,8 +187,8 @@ def _build_adapter(hidden_elem: int) -> onnx.ModelProto:
     ]
     outputs = [
         h.make_tensor_value_info("token_embeddings", hidden_elem, ["b", "text_len", HIDDEN]),
-        h.make_tensor_value_info("schema_emb_p", hidden_elem, [HIDDEN]),
-        h.make_tensor_value_info("schema_emb_fields", hidden_elem, ["num_fields", HIDDEN]),
+        h.make_tensor_value_info("schema_emb_p", hidden_elem, ["b", HIDDEN]),
+        h.make_tensor_value_info("schema_emb_fields", hidden_elem, ["b", "num_fields", HIDDEN]),
     ]
     zero_scalar = h.make_tensor("zero_i64", TP.INT64, [], [0])
     h_const = h.make_tensor("h_dim", TP.INT64, [1], [HIDDEN])
@@ -204,17 +205,14 @@ def _build_adapter(hidden_elem: int) -> onnx.ModelProto:
         h.make_node("Cast", ["wp_valid"], ["wp_mask"], to=hidden_elem),
         h.make_node("Unsqueeze", ["wp_mask", "axes2"], ["wp_mask3"]),
         h.make_node("Mul", ["gathered", "wp_mask3"], ["token_embeddings"]),
-        h.make_node("Gather", ["last_hidden_state", "zero_i64"], ["row0"], axis=0),
         h.make_node("Max", ["p_position", "zero_i64"], ["p_clip"]),
-        h.make_node("Gather", ["row0", "p_clip"], ["p_raw"], axis=0),
+        h.make_node("Gather", ["last_hidden_state", "p_clip"], ["p_raw"], axis=1),  # [b, 1, H]
         h.make_node("GreaterOrEqual", ["p_position", "zero_i64_c"], ["p_valid"]),
         h.make_node("Cast", ["p_valid"], ["p_maskf"], to=hidden_elem),
+        h.make_node("Mul", ["p_raw", "p_maskf"], ["p_masked"]),  # the [1] mask broadcasts
         h.make_node("Constant", [], ["axes1"], value=h.make_tensor("axes1_t", TP.INT64, [1], [1])),
-        h.make_node("Unsqueeze", ["p_maskf", "axes1"], ["p_mask2"]),
-        h.make_node("Mul", ["p_raw", "p_mask2"], ["p_masked"]),
-        h.make_node("Constant", [], ["axes0"], value=h.make_tensor("axes0_t", TP.INT64, [1], [0])),
-        h.make_node("Squeeze", ["p_masked", "axes0"], ["schema_emb_p"]),
-        h.make_node("Gather", ["row0", "field_positions"], ["schema_emb_fields"], axis=0),
+        h.make_node("Squeeze", ["p_masked", "axes1"], ["schema_emb_p"]),  # [b, H]
+        h.make_node("Gather", ["last_hidden_state", "field_positions"], ["schema_emb_fields"], axis=1),
     ]
     graph = h.make_graph(nodes, "gather_adapter", inputs, outputs, [zero_scalar, h_const])
     model = h.make_model(graph, opset_imports=[h.make_opsetid("", 17)])
@@ -419,13 +417,18 @@ def verify(model_dir: Path, variant: str = typer.Argument("onnx"), seed: int = 3
             if wp[b, t] >= 0:
                 tok[b, t] = hid[b, wp[b, t]]
 
+    # each row's own schema-marker states: the two rows hold different text, so a merged graph
+    # that reused row 0's markers for the whole batch fails the parity below
+    p_emb = np.ascontiguousarray(hid[:, p_pos[0]])  # [B, H]
+    f_emb = np.ascontiguousarray(hid[:, f_pos])  # [B, F, H]
+
     sr = ort.InferenceSession(str(d / "span_rep.onnx"), providers=cpu).run(
         None, {"token_embeddings": tok, "span_idx": sidx}
     )[0]
     ref = ort.InferenceSession(str(d / "scoring_head.onnx"), providers=cpu).run(
         None,
-        {"span_rep": sr.astype(np.float32), "schema_emb_p": hid[0, p_pos[0]],
-         "schema_emb_fields": hid[0][f_pos], "count": count},
+        {"span_rep": sr.astype(np.float32), "schema_emb_p": p_emb,
+         "schema_emb_fields": f_emb, "count": count},
     )
 
     # Recompose span_scoring in-memory (rebuild no longer writes it to disk) and run from bytes.
@@ -434,8 +437,8 @@ def verify(model_dir: Path, variant: str = typer.Argument("onnx"), seed: int = 3
         ss_model.SerializeToString(), providers=cpu
     ).run(
         ["count_logits", "span_scores"],
-        {"token_embeddings": tok, "span_idx": sidx, "schema_emb_p": hid[0, p_pos[0]],
-         "schema_emb_fields": hid[0][f_pos], "count": count},
+        {"token_embeddings": tok, "span_idx": sidx, "schema_emb_p": p_emb,
+         "schema_emb_fields": f_emb, "count": count},
     )
     nf = ort.InferenceSession(str(d / "ner_full.onnx"), providers=cpu).run(
         ["count_logits", "span_scores"],

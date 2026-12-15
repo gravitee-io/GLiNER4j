@@ -161,7 +161,7 @@ See `gliner4j-demo` (run `task demo:gliguard`) for an interactive example."""
 MODELS: dict[str, dict[str, str]] = {
     "base": {
         "display_name": "GLiNER2 Base",
-        "base_model": "fastino-ai/gliner2-base",
+        "base_model": "fastino/gliner2-base-v1",
         "extra_tags": "  - text-classification",
         "tasks_table": TASKS_NER_AND_CLASSIFICATION,
         "usage_section": USAGE_NER_AND_CLASSIFICATION,
@@ -391,7 +391,7 @@ GGML_VARIANTS = {
         "| Task | Facade |\n|---|---|\n| Zero-shot PII / NER | `GLiNER4jNER` |\n| Text classification | `GLiNER4jClassifier` |\n| Relation / structured extraction | `RelationExtractor`, `GLiNER4j` |",
         DEBERTA_ARCH, NER_USAGE, "gliner2-privacy-llamacpp", languages=("multilingual", "en", "fr", "de", "es", "it", "pt"), extra_tags="  - ner\n  - pii\n  - privacy\n  - multilingual\n  - gliner2"),
     "ggml-gliguard": _ggml(
-        "GLiGuard (LLM guardrails, GLiNER2 / deberta-v3-base)", "gravitee-io/gliner4j-gliguard-LLMGuardrails-300M", "gliner2",
+        "GLiGuard (LLM guardrails, GLiNER2 / deberta-v3-base)", "fastino/gliguard-LLMGuardrails-300M", "gliner2",
         "GLiNER2 span model tuned for prompt-injection / jailbreak / PII guardrails.",
         "| Task | Facade |\n|---|---|\n| Guardrail entity spans | `GLiNER4jNER` |\n| Guardrail classification | `GLiNER4jClassifier` |",
         DEBERTA_ARCH, NER_USAGE, "gliguard-llamacpp", extra_tags="  - guardrails\n  - prompt-injection\n  - gliner2"),
