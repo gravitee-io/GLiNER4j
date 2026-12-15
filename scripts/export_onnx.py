@@ -702,8 +702,10 @@ class ScoringHeadWrapper(nn.Module):
                 The leading batch axis lets the runtime score several texts of one
                 batch in a single call — the schema/count leg is text-independent, so
                 only the final einsum broadcasts over it.
-            schema_emb_p: The [P] token embedding, shape (hidden,).
-            schema_emb_fields: Field embeddings, shape (num_fields, hidden).
+            schema_emb_p: Each row's [P] token state, shape (batch, hidden) — or (hidden,)
+                for a schema shared by the batch.
+            schema_emb_fields: Each row's field states, shape (batch, num_fields, hidden) —
+                or (num_fields, hidden) for a schema shared by the batch.
             count: Scalar int64 tensor — predicted count.
 
         Returns:
@@ -1080,12 +1082,15 @@ def _g2_export_scoring_head(
     # Disable fused TransformerEncoder fast-path so TorchScript can trace it
     _disable_transformer_fast_path(wrapper)
 
+    # Per-row schema states, like NerFullWrapper feeds them: build_merged_graphs.py composes
+    # this head behind a per-row gather, so a shared (1-D / 2-D) schema trace would score
+    # every row of a batch against row 0's markers.
     batch = 2
     text_len = 16
     num_fields = 3
     dummy_span_rep = torch.randn(batch, text_len, max_width, hidden_size)
-    dummy_p_emb = torch.randn(hidden_size)
-    dummy_fields = torch.randn(num_fields, hidden_size)
+    dummy_p_emb = torch.randn(batch, hidden_size)
+    dummy_fields = torch.randn(batch, num_fields, hidden_size)
     dummy_count = torch.tensor(2, dtype=torch.long)
 
     path = output_dir / "scoring_head.onnx"
@@ -1099,8 +1104,9 @@ def _g2_export_scoring_head(
         output_names=["count_logits", "span_scores"],
         dynamic_axes={
             "span_rep": {0: "batch", 1: "text_len"},
-            "schema_emb_fields": {0: "num_fields"},
-            "count_logits": {},
+            "schema_emb_p": {0: "batch"},
+            "schema_emb_fields": {0: "batch", 1: "num_fields"},
+            "count_logits": {0: "batch"},
             "span_scores": {0: "batch", 1: "count", 2: "num_fields", 3: "text_len"},
         },
     )
@@ -1368,8 +1374,8 @@ def _g2_verify_scoring_head(
     text_len = 10
     num_fields = 2
     dummy_span_rep = torch.randn(batch, text_len, max_width, hidden_size)
-    dummy_p_emb = torch.randn(hidden_size)
-    dummy_fields = torch.randn(num_fields, hidden_size)
+    dummy_p_emb = torch.randn(batch, hidden_size)
+    dummy_fields = torch.randn(batch, num_fields, hidden_size)
     dummy_count = torch.tensor(3, dtype=torch.long)
 
     with torch.no_grad():
