@@ -55,7 +55,7 @@ vars:
   SCX_ROUTER_HF_MODEL: "scx-admin/scx-router-v0.1"
   SCX_ROUTER_HF_LOCAL_DIR: "models/scx-router-hf"
   SCX_ROUTER_OUTPUT_DIR: "models/scx-router-onnx"
-  LLAMA_CPP_DIR: '{{.LLAMA_CPP_DIR | default "../llama.cpp"}}' # checkout at llamaj.cpp's pinned llama.cpp tag (2.9.1 → v0.6.0 = b11429)
+  LLAMA_CPP_DIR: '{{.LLAMA_CPP_DIR | default "../llama.cpp"}}' # checkout at llamaj.cpp's pinned llama.cpp tag (2.13.1 → v1.1.1 = b12977)
 
   # GLiNER streaming-span PII (knowledgator/gliner-stream-pii-v1.0 — Qwen3-0.6B on llama.cpp + ggml span head)
   STREAM_PII_HF_MODEL: "knowledgator/gliner-stream-pii-v1.0"
@@ -977,9 +977,9 @@ tasks:
       - "{{.GLINER_MULTITASK_LLAMACPP_OUTPUT_DIR}}/gliner4j_config.json"
 
   llamacpp:natives:
-    desc: 'Install the llama.cpp native libraries llamaj.cpp 2.9.1 expects into ~/.llama.cpp (they are no longer inside the jar; backend plugins such as libggml-deberta go to ~/.llama.cpp/plugins, see llamacpp:deberta-plugin). Override LLAMA_CPP_NATIVE_VERSION, LLAMAJ_CPP_DIR'
+    desc: 'Install the llama.cpp native libraries llamaj.cpp 2.13.1 expects into ~/.llama.cpp (they are no longer inside the jar; backend plugins such as libggml-deberta go to ~/.llama.cpp/plugins, see llamacpp:deberta-plugin). Override LLAMA_CPP_NATIVE_VERSION, LLAMAJ_CPP_DIR'
     vars:
-      LLAMA_CPP_NATIVE_VERSION: '{{.LLAMA_CPP_NATIVE_VERSION | default "v0.6.0"}}'
+      LLAMA_CPP_NATIVE_VERSION: '{{.LLAMA_CPP_NATIVE_VERSION | default "v1.1.1"}}'
       LLAMAJ_CPP_DIR: '{{.LLAMAJ_CPP_DIR | default "../llamaj.cpp"}}'
       OS: '{{if eq OS "darwin"}}macosx{{else}}linux{{end}}'
       PLATFORM: '{{if eq ARCH "arm64"}}aarch64{{else}}x86_64{{end}}'
