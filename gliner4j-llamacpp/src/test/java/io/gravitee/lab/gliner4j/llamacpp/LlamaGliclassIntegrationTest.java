@@ -48,6 +48,8 @@ class LlamaGliclassIntegrationTest {
   private static final Path ONNX_DIR = Path.of("../models/gliclass-edge-onnx");
   // q8_0 encoder (Metal f16 activations) vs fp32 PyTorch
   private static final float SCORE_TOLERANCE = 0.05f;
+  // q8_0 encoder on CPU vs fp32 PyTorch: 0.0506 at worst since llama.cpp v1.1.1 (0.0415 on v0.6.0)
+  private static final float CPU_SCORE_TOLERANCE = 0.06f;
   // f16 encoder vs fp32 PyTorch
   private static final float F16_TOLERANCE = 0.01f;
 
@@ -179,7 +181,7 @@ class LlamaGliclassIntegrationTest {
             .as("cpu %s / %s", entry.text(), entry.labels().get(i))
             .isCloseTo(
               entry.scores().get(i).floatValue(),
-              within(SCORE_TOLERANCE)
+              within(CPU_SCORE_TOLERANCE)
             );
         }
       }

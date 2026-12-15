@@ -301,7 +301,7 @@ try (var gliner = GLiNER4jNER.load(modelDir, entities, "onnx_quantized", config)
 
 > **Native libraries.** Since llamaj.cpp 2.7 the llama.cpp/ggml dylibs are not inside the jar: the
 > loader uses `~/.llama.cpp` (or the directory in `LLAMA_CPP_LIB_PATH`). `task llamacpp:natives`
-> downloads the matching llama.cpp release (v0.6.0 for llamaj.cpp 2.9.1) with llamaj.cpp's
+> downloads the matching llama.cpp release (v1.1.1 for llamaj.cpp 2.13.1) with llamaj.cpp's
 > `scripts/download-native-libraries.sh` and installs it there. A stale `~/.llama.cpp` from an older
 > llamaj.cpp fails at context creation with `Unsupported ctx type` — rerun the task after a bump.
 
@@ -595,7 +595,7 @@ stated on their HuggingFace model cards.
 - `DEBERTA-V3-LICENSE.txt` — MIT, Microsoft Corporation
   ([microsoft/DeBERTa](https://github.com/microsoft/DeBERTa)).
 - `LLAMA_CPP-LICENSE.txt` — MIT, the ggml authors
-  ([ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) `v0.6.0`, build `b11429`).
+  ([ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) `v1.1.1`, build `b12977`).
 
 ## Adding a model family
 

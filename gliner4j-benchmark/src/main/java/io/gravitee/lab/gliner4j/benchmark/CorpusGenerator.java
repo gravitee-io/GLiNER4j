@@ -271,11 +271,11 @@ final class CorpusGenerator {
   }
 
   private String username() {
-    return faker.internet().username();
+    return faker.credentials().username();
   }
 
   private String password() {
-    return faker.internet().password(8, 16, true, true, true);
+    return faker.credentials().password(8, 16, true, true, true);
   }
 
   private String ipv4() {
