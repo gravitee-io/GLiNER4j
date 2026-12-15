@@ -1,3 +1,10 @@
+## [1.3.1](https://github.com/gravitee-io/GLiNER4j/compare/1.3.0...1.3.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* score each batch row on its own schema states in merged exports ([0c8a4c4](https://github.com/gravitee-io/GLiNER4j/commit/0c8a4c4be5292227013f46f88b4d3e70321164cb))
+
 # [1.3.0](https://github.com/gravitee-io/GLiNER4j/compare/1.2.0...1.3.0) (2026-11-05)
 
 
